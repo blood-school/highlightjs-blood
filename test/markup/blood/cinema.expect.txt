@@ -1,0 +1,41 @@
+<span class="hljs-keyword">namespace</span> cinema
+
+<span class="hljs-keyword">pub</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Room</span> { seats: <span class="hljs-type">u64</span>, sold: <span class="hljs-type">u64</span> }
+
+<span class="hljs-comment">/// Sells tickets and returns how many it printed.</span>
+<span class="hljs-keyword">pub</span> <span class="hljs-keyword">fn</span> <span class="hljs-title class_">Room</span>.<span class="hljs-title function_">buy</span>(<span class="hljs-keyword">mut</span> r: <span class="hljs-title class_">Room</span>, wanted: <span class="hljs-type">u64</span>) -&gt; <span class="hljs-type">u64</span> {
+    <span class="hljs-keyword">if</span> wanted &gt; r.seats - r.sold { <span class="hljs-keyword">return</span> <span class="hljs-number">0</span> }
+    r.sold += wanted
+    wanted
+}
+
+<span class="hljs-keyword">test</span> <span class="hljs-string">&quot;never more tickets than seats&quot;</span> (seed: <span class="hljs-type">u64</span>, <span class="hljs-keyword">mut</span> random: std.<span class="hljs-title class_">Tape</span>) {
+    <span class="hljs-keyword">let</span> room = <span class="hljs-title class_">Room</span> { seats: random.<span class="hljs-title function_ invoke__">pick</span>(<span class="hljs-number">11</span>), sold: <span class="hljs-number">0</span> }
+    room.<span class="hljs-title function_ invoke__">buy</span>(random.<span class="hljs-title function_ invoke__">pick</span>(<span class="hljs-number">11</span>))
+    <span class="hljs-keyword">assert</span> room.sold &lt;= room.seats
+}
+
+<span class="hljs-keyword">test</span> <span class="hljs-string">&quot;a group gets all its tickets or none&quot;</span> (seed: <span class="hljs-type">u64</span>, <span class="hljs-keyword">mut</span> random: std.<span class="hljs-title class_">Tape</span>) {
+    <span class="hljs-keyword">let</span> room = <span class="hljs-title class_">Room</span> { seats: random.<span class="hljs-title function_ invoke__">pick</span>(<span class="hljs-number">11</span>), sold: <span class="hljs-number">0</span> }
+    <span class="hljs-keyword">let</span> wanted = random.<span class="hljs-title function_ invoke__">pick</span>(<span class="hljs-number">11</span>)
+    <span class="hljs-keyword">let</span> printed = room.<span class="hljs-title function_ invoke__">buy</span>(wanted)
+    <span class="hljs-keyword">assert</span> printed == wanted || printed == <span class="hljs-number">0</span>
+}
+
+<span class="hljs-keyword">test</span> <span class="hljs-string">&quot;one ticket for the next customer&quot;</span> {
+    <span class="hljs-keyword">let</span> room = <span class="hljs-title class_">Room</span> { seats: <span class="hljs-number">10</span>, sold: <span class="hljs-number">8</span> }
+    <span class="hljs-keyword">assert</span> room.<span class="hljs-title function_ invoke__">buy</span>(<span class="hljs-number">1</span>) == <span class="hljs-number">1</span>
+    <span class="hljs-keyword">assert</span> room.sold == <span class="hljs-number">9</span>
+}
+
+<span class="hljs-keyword">test</span> <span class="hljs-string">&quot;the last two seats can be sold&quot;</span> {
+    <span class="hljs-keyword">let</span> room = <span class="hljs-title class_">Room</span> { seats: <span class="hljs-number">10</span>, sold: <span class="hljs-number">8</span> }
+    <span class="hljs-keyword">assert</span> room.<span class="hljs-title function_ invoke__">buy</span>(<span class="hljs-number">2</span>) == <span class="hljs-number">2</span>
+    <span class="hljs-keyword">assert</span> room.sold == <span class="hljs-number">10</span>
+}
+
+<span class="hljs-keyword">test</span> <span class="hljs-string">&quot;a refused group takes no seats&quot;</span> {
+    <span class="hljs-keyword">let</span> room = <span class="hljs-title class_">Room</span> { seats: <span class="hljs-number">10</span>, sold: <span class="hljs-number">8</span> }
+    room.<span class="hljs-title function_ invoke__">buy</span>(<span class="hljs-number">3</span>)
+    <span class="hljs-keyword">assert</span> room.sold == <span class="hljs-number">8</span>
+}

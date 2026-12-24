@@ -1,0 +1,61 @@
+<span class="hljs-comment">/// Structured concurrency (`std.tasks`) keeps tasks in a lexical group. `all` joins one</span>
+<span class="hljs-comment">/// arm of each type into a tuple, `race` keeps the first value or typed failure while</span>
+<span class="hljs-comment">/// cancelling and joining siblings, and `race_ok` keeps the first success: failures do not</span>
+<span class="hljs-comment">/// cancel siblings, and if every arm fails it raises the first error in source order.</span>
+<span class="hljs-comment">/// `scope` bounds forked linear `Task&lt;T, E&gt;` handles, joined with `Task.join(move t)` or</span>
+<span class="hljs-comment">/// `Task.join_ok(move t)` for infallible `Task&lt;T, NoError&gt;`. Use `std.tasks.scope_token()` for</span>
+<span class="hljs-comment">/// cooperative cancellation; raw `Tasks` ops (such as `scope_enter` and `token`) are sealed</span>
+<span class="hljs-comment">/// outside `std.tasks`. Forked tasks take `Shareable` viewed captures and snapshot plain-bits</span>
+<span class="hljs-comment">/// values by value, rejecting moves of non-copy or linear outer locals (`worker_violation`) even</span>
+<span class="hljs-comment">/// when `Portable` (borrow if `Shareable`, transfer via a `Channel`, or call `x.share()` on</span>
+<span class="hljs-comment">/// `Shared&lt;T&gt;` inside `fork`), while returning `Portable` outcomes. They require `shareable extern</span>
+<span class="hljs-comment">/// service` for foreign calls and `Shareable` + `Portable` layer state; parallel callbacks</span>
+<span class="hljs-comment">/// (`par_map`, `par_for`, etc.) also require Blood services to be `shareable service` (or</span>
+<span class="hljs-comment">/// `std.tasks.Tasks`), and `shareable service` layers may `needs` only shareable services or</span>
+<span class="hljs-comment">/// `std.tasks.Tasks`. `std.os.Fd` and `std.os.DirFd` may be borrowed immutably into `fork`.</span>
+<span class="hljs-comment">/// `Tasks.Deterministic` pins seeded cooperative fiber scheduling in BIR VM</span>
+<span class="hljs-comment">/// tests (running inline natively), while `PoolTasks` runs multi-core work natively, including</span>
+<span class="hljs-comment">/// `par_map`, `par_for`, `par_map_dynamic`, and `par_for_chunks_mut` (which require only `Tasks`).</span>
+<span class="hljs-keyword">namespace</span> example.concurrency
+
+<span class="hljs-meta">@derive(Copy)</span>
+<span class="hljs-keyword">priv</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">ArmError</span> { code: <span class="hljs-type">u64</span> }
+
+<span class="hljs-keyword">priv</span> <span class="hljs-keyword">fn</span> <span class="hljs-title function_">conc_add</span>(x: <span class="hljs-type">u64</span>, y: <span class="hljs-type">u64</span>) -&gt; <span class="hljs-type">u64</span> <span class="hljs-keyword">needs</span> { std.tasks.<span class="hljs-title class_">Tasks</span> } {
+    <span class="hljs-keyword">let</span> (a, b) = <span class="hljs-keyword">all</span> { x * <span class="hljs-number">2</span>, y + <span class="hljs-number">3</span> }
+    a + b
+}
+
+<span class="hljs-keyword">priv</span> <span class="hljs-keyword">fn</span> <span class="hljs-title function_">all_arms_fail</span>() -&gt; <span class="hljs-type">u64</span> <span class="hljs-keyword">needs</span> { std.tasks.<span class="hljs-title class_">Tasks</span> } <span class="hljs-keyword">fails</span> { <span class="hljs-title class_">ArmError</span> } {
+    <span class="hljs-keyword">race_ok</span> {
+        {
+            <span class="hljs-comment">// Virtual-time BIR VM sleep (no-op natively) so arm 1 fails first.</span>
+            std.tasks.<span class="hljs-title function_ invoke__">fiber_sleep</span>(<span class="hljs-number">1_000_000u64</span>)
+            <span class="hljs-keyword">fail</span> <span class="hljs-title class_">ArmError</span> { code: <span class="hljs-number">7</span> }
+        },
+        { <span class="hljs-keyword">fail</span> <span class="hljs-title class_">ArmError</span> { code: <span class="hljs-number">9</span> } },
+    }
+}
+
+<span class="hljs-keyword">test</span> <span class="hljs-string">&quot;all joins two arms deterministically&quot;</span> {
+    <span class="hljs-keyword">provide</span> { std.tasks.<span class="hljs-title class_">Tasks</span>.<span class="hljs-title class_">Deterministic</span> } {
+        <span class="hljs-keyword">assert</span> <span class="hljs-title function_ invoke__">conc_add</span>(<span class="hljs-number">10</span>, <span class="hljs-number">4</span>) == <span class="hljs-number">27</span>
+    }
+}
+
+<span class="hljs-keyword">test</span> <span class="hljs-string">&quot;race_ok keeps the first success and raises the first error in source order&quot;</span> {
+    <span class="hljs-keyword">provide</span> { std.tasks.<span class="hljs-title class_">Tasks</span>.<span class="hljs-title class_">Deterministic</span> } {
+        <span class="hljs-keyword">let</span> winner: <span class="hljs-type">u64</span> = <span class="hljs-keyword">race_ok</span> {
+            { <span class="hljs-keyword">fail</span> <span class="hljs-title class_">ArmError</span> { code: <span class="hljs-number">1</span> } },
+            <span class="hljs-number">41</span>,
+        }
+        <span class="hljs-keyword">assert</span> winner == <span class="hljs-number">41</span>
+        <span class="hljs-keyword">let</span> code = <span class="hljs-keyword">try</span> {
+            <span class="hljs-keyword">let</span> _ = <span class="hljs-title function_ invoke__">all_arms_fail</span>()?
+            <span class="hljs-number">0</span>
+        } <span class="hljs-keyword">catch</span> {
+            <span class="hljs-title class_">ArmError</span> { code } =&gt; code
+        }
+        <span class="hljs-keyword">assert</span> code == <span class="hljs-number">7</span>
+    }
+}

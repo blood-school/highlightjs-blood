@@ -1,0 +1,41 @@
+namespace cinema
+
+pub struct Room { seats: u64, sold: u64 }
+
+/// Sells tickets and returns how many it printed.
+pub fn Room.buy(mut r: Room, wanted: u64) -> u64 {
+    if wanted > r.seats - r.sold { return 0 }
+    r.sold += wanted
+    wanted
+}
+
+test "never more tickets than seats" (seed: u64, mut random: std.Tape) {
+    let room = Room { seats: random.pick(11), sold: 0 }
+    room.buy(random.pick(11))
+    assert room.sold <= room.seats
+}
+
+test "a group gets all its tickets or none" (seed: u64, mut random: std.Tape) {
+    let room = Room { seats: random.pick(11), sold: 0 }
+    let wanted = random.pick(11)
+    let printed = room.buy(wanted)
+    assert printed == wanted || printed == 0
+}
+
+test "one ticket for the next customer" {
+    let room = Room { seats: 10, sold: 8 }
+    assert room.buy(1) == 1
+    assert room.sold == 9
+}
+
+test "the last two seats can be sold" {
+    let room = Room { seats: 10, sold: 8 }
+    assert room.buy(2) == 2
+    assert room.sold == 10
+}
+
+test "a refused group takes no seats" {
+    let room = Room { seats: 10, sold: 8 }
+    room.buy(3)
+    assert room.sold == 8
+}
